@@ -3,7 +3,8 @@ import { clone, makeWorkspace, validateWorkspace, commit, isDirty } from '../cor
 import { getRemote, syncWorkspace } from '../core/sync.mjs';
 import { loadLocal, saveLocal } from './persistence.js';
 
-export function useWorkspace() {
+export function useWorkspace(userId) {
+  const storageKey = `workspace:${userId}`;
   const [document, setDocument] = useState(null);
   const [error, setError] = useState('');
   const [storage, setStorage] = useState('Завантаження…');
@@ -15,23 +16,23 @@ export function useWorkspace() {
     let active = true;
     (async () => {
       try {
-        const local = await loadLocal();
+        const local = await loadLocal(storageKey);
         if (local) { validateWorkspace(local.state); if (active) install(local); return; }
         try {
-          const remote = await getRemote();
+          const remote = await getRemote('', { userId });
           if (active) install({ state: remote.state, base: clone(remote.state), revision: remote.revision });
-        } catch { if (active) install({ state: makeWorkspace(), base: null, revision: 0 }); }
+        } catch (error) { throw new Error(`Не вдалося завантажити щоденник цього акаунта: ${error.message}`); }
       } catch (e) { if (active) { setError(e.message); setStorage('Локальне сховище недоступне'); } }
     })();
     return () => { active = false; };
-  }, [install]);
+  }, [install, storageKey, userId]);
   useEffect(() => {
     if (!document) return;
     let active = true;
     setStorage('Зберігаємо локально…');
-    saveLocal(document).then(() => { if (active) setStorage('Збережено локально'); }).catch(e => { if (active) { setStorage('Помилка збереження'); setError(e.message); } });
+    saveLocal(document, storageKey).then(() => { if (active) setStorage('Збережено локально'); }).catch(e => { if (active) { setStorage('Помилка збереження'); setError(e.message); } });
     return () => { active = false; };
-  }, [document]);
+  }, [document, storageKey]);
   const update = useCallback(fn => {
     if (!ref.current) return;
     try {
@@ -52,17 +53,17 @@ export function useWorkspace() {
       const prepared = clone(ref.current);
       for (const j of prepared.state.journals) if (isDirty(j)) commit(j, { message: 'Перед синхронізацією', kind: 'auto', author: prepared.state.profile.name });
       install(prepared);
-      await saveLocal(prepared);
-      const result = await syncWorkspace({ ...prepared, choices, mode });
+      await saveLocal(prepared, storageKey);
+      const result = await syncWorkspace({ ...prepared, choices, mode, userId });
       if (result.conflicts || result.foreign) return result;
       // UI is inert during sync; never overwrite programmatic edits made meanwhile.
       if (ref.current !== prepared) throw new Error('Є нові локальні зміни. Повтори синхронізацію.');
       install({ state: result.state, base: result.base, revision: result.revision });
-      await saveLocal(ref.current);
+      await saveLocal(ref.current, storageKey);
       return result;
     } catch (e) { setError(`Синхронізація: ${e.message}`); return null; }
     finally { lock.current = false; setBusy(false); }
-  }, [install]);
+  }, [install, storageKey, userId]);
   const adoptRemote = useCallback(remote => {
     install({ state: remote.state, base: clone(remote.state), revision: remote.revision });
   }, [install]);

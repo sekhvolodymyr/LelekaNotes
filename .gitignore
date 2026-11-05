@@ -2,6 +2,11 @@ node_modules/
 dist/
 .leleka/
 .env
+.env.*
+!.env.example
+*.backup.json
+backup.json
+LelekaNotes-*.json
 *.db
 *.db-shm
 *.db-wal

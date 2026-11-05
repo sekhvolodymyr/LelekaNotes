@@ -1,10 +1,21 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, request as apiRequest } from '@playwright/test';
+import { makeWorkspace } from '../../core/model.mjs';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 const screenshots = join(tmpdir(), 'lelekanotes-qa');
-test.beforeAll(async () => { await mkdir(screenshots, { recursive: true }); });
+const account = { name: 'Мій простір', email: 'browser-suite@example.test', password: 'Browser-test-password-2026' };
+test.beforeAll(async () => {
+  await mkdir(screenshots, { recursive: true });
+  const api = await apiRequest.newContext({ baseURL: 'http://127.0.0.1:5191', extraHTTPHeaders: { 'X-Leleka-Request': '1' } });
+  const response = await api.post('/api/auth/register', { data: account });
+  if (response.status() === 409) expect((await api.post('/api/auth/login', { data: account })).ok()).toBeTruthy();
+  else expect(response.ok()).toBeTruthy();
+  const seeded = await api.put('/api/workspace', { data: { state: makeWorkspace(), revision: 0, replace: true } }); expect(seeded.ok()).toBeTruthy();
+  await api.dispose();
+});
 test.beforeEach(async ({ page }) => {
+  const signedIn = await page.request.post('/api/auth/login', { data: account, headers: { 'X-Leleka-Request': '1' } }); expect(signedIn.ok()).toBeTruthy();
   page.runtimeErrors = [];
   page.on('pageerror', error => page.runtimeErrors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') page.runtimeErrors.push(message.text()); });
@@ -93,7 +104,9 @@ test('browser push can be read by a fresh client and preserves publication snaps
   await page.getByLabel('Назва запису').fill('Синхронізована нотатка');
   await page.getByRole('button', { name: 'Синхронізувати з сервером' }).click();
   await expect(page.getByText('Зміни синхронізовано з локальним сервером')).toBeVisible();
-  const another = await browser.newContext(); const tab = await another.newPage(); await tab.goto('http://127.0.0.1:5191/');
+  const another = await browser.newContext(); const tab = await another.newPage();
+  await tab.request.post('http://127.0.0.1:5191/api/auth/login', { data: account, headers: { 'X-Leleka-Request': '1' } });
+  await tab.goto('http://127.0.0.1:5191/');
   await expect(tab.getByLabel('Назва запису')).toHaveValue('Синхронізована нотатка'); await another.close();
   await page.getByRole('button', { name: 'Публікація запису' }).click();
   await page.getByRole('button', { name: 'Створити локальне посилання' }).click();
