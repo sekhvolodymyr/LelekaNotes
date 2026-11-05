@@ -92,3 +92,15 @@ test('entry deletion remains visible in history', () => {
   const { j, e } = fixture(); current(j).data.entries = current(j).data.entries.filter(x => x.id !== e.id); commit(j, { entryId: e.id });
   assert.equal(history(j, e.id).length, 2);
 });
+test('scoped commits do not accidentally commit an unrelated deletion', () => {
+  const { j, e } = fixture(); const deleted = current(j).data.entries[1];
+  current(j).data.entries = current(j).data.entries.filter(x => x.id !== deleted.id);
+  e.blocks[0].text = 'Selected change'; const c = commit(j, { entryId: e.id });
+  assert.ok(c.data.entries.some(x => x.id === deleted.id)); assert.equal(isDirty(j), true);
+});
+test('manual checkpoints remain visible even after automatic saving', () => {
+  const { j, e } = fixture(); const count = j.commits.length;
+  commit(j, { kind: 'auto', entryId: e.id }); assert.equal(j.commits.length, count);
+  const c = commit(j, { kind: 'manual', message: 'Named checkpoint', entryId: e.id });
+  assert.equal(history(j, e.id)[0].id, c.id);
+});

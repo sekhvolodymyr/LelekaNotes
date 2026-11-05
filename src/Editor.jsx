@@ -11,7 +11,7 @@ function Reply({ reply, replies, onReply, depth = 0 }) {
   </div>;
 }
 
-export function Editor({ entry, tasks, mode, patchEntry, toggleTask, addTask, metrics, metricValues, setMetricValue, showMetricBlock, onDelete }) {
+export function Editor({ entry, tasks, mode, patchEntry, toggleTask, addTask, metrics, metricValues, setMetricValue, showMetricBlock, onDelete, author }) {
   const [replyText, setReplyText] = useState('');
   const [parentReply, setParentReply] = useState(null);
   const [tagText, setTagText] = useState('');
@@ -19,7 +19,7 @@ export function Editor({ entry, tasks, mode, patchEntry, toggleTask, addTask, me
   const changeBlock = (id, fn) => patchEntry(e => { const b = e.blocks.find(b => b.id === id); if (b) fn(b); });
   const submitReply = event => {
     event.preventDefault(); if (!replyText.trim()) return;
-    patchEntry(e => e.replies.push({ id: uid(), parentId: parentReply, text: replyText.trim(), author: 'Мій простір', time: now() }));
+    patchEntry(e => e.replies.push({ id: uid(), parentId: parentReply, text: replyText.trim(), author: author || 'Мій простір', time: now() }));
     setReplyText(''); setParentReply(null);
   };
   return <article className="document" key={entry.id}>

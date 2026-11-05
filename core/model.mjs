@@ -70,29 +70,28 @@ export function makeWorkspace({ samples = true } = {}) {
   }
   return state;
 }
+function applyScope(base, working, selected) {
+  const values = new Map(base.filter(item => !selected(item)).map(item => [item.id, clone(item)]));
+  working.filter(selected).forEach(item => values.set(item.id, clone(item)));
+  const order = [...new Set([...working.map(item => item.id), ...base.map(item => item.id)])];
+  return order.filter(id => values.has(id)).map(id => values.get(id));
+}
 export function commit(journal, { message = 'Автозбереження', author = 'Мій простір', kind = 'manual', entryId, taskIds, parents } = {}) {
   const branch = current(journal);
   let data = clone(branch.data);
   if (entryId || taskIds) {
     data = clone(headData(journal));
     if (entryId) {
-      const entry = branch.data.entries.find(e => e.id === entryId);
       // Preserve working-copy order so committing an entry does not leave a false dirty state.
-      const selectedEntries = new Map(data.entries.map(e => [e.id, e]));
-      if (entry) selectedEntries.set(entryId, clone(entry)); else selectedEntries.delete(entryId);
-      data.entries = branch.data.entries.filter(e => selectedEntries.has(e.id)).map(e => selectedEntries.get(e.id));
-      const selectedTasks = new Map(data.tasks.filter(t => t.entryId !== entryId).map(t => [t.id, t]));
-      branch.data.tasks.filter(t => t.entryId === entryId).forEach(t => selectedTasks.set(t.id, clone(t)));
-      data.tasks = branch.data.tasks.filter(t => selectedTasks.has(t.id)).map(t => selectedTasks.get(t.id));
+      data.entries = applyScope(data.entries, branch.data.entries, e => e.id === entryId);
+      data.tasks = applyScope(data.tasks, branch.data.tasks, t => t.entryId === entryId);
     }
     if (taskIds) {
-      const selectedTasks = new Map(data.tasks.filter(t => !taskIds.includes(t.id)).map(t => [t.id, t]));
-      branch.data.tasks.filter(t => taskIds.includes(t.id)).forEach(t => selectedTasks.set(t.id, clone(t)));
-      data.tasks = branch.data.tasks.filter(t => selectedTasks.has(t.id)).map(t => selectedTasks.get(t.id));
+      data.tasks = applyScope(data.tasks, branch.data.tasks, t => taskIds.includes(t.id));
     }
   }
   if (equal(data, headData(journal)) && journal.commits.length && !parents && kind === 'auto') return null;
-  const c = { id: uid(), parents: parents ?? (branch.head ? [branch.head] : []), message: message.trim() || 'Оновлення', author, kind, time: now(), data };
+  const c = { id: uid(), parents: parents ?? (branch.head ? [branch.head] : []), message: message.trim() || 'Оновлення', author, kind, time: now(), entryIds: entryId ? [entryId] : data.entries.map(e => e.id), data };
   journal.commits.push(c);
   branch.head = c.id;
   return c;
@@ -111,6 +110,7 @@ export function history(journal, entryId) {
   visit(current(journal).head);
   return journal.commits.filter(c => seen.has(c.id)).filter(c => {
     if (!entryId) return true;
+    if (c.kind === 'manual' && c.entryIds?.includes(entryId)) return true;
     const previous = map.get(c.parents[0])?.data;
     return !equal(c.data.entries.find(e => e.id === entryId), previous?.entries.find(e => e.id === entryId)) || !equal(c.data.tasks.filter(t => t.entryId === entryId), previous?.tasks.filter(t => t.entryId === entryId));
   }).reverse();

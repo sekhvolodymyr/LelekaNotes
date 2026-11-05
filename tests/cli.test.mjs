@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
+import { once } from 'node:events';
+import { createApplication } from '../server/index.mjs';
+import { current } from '../core/model.mjs';
+const exec = promisify(execFile);
+
+test('real CLI clone → new → commit → pull → push shares server state without leaking an unpushed draft', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'lelekanotes-cli-test-'));
+  const { server } = createApplication({ dataDirectory: join(directory, 'server') });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(async () => { await new Promise(resolve => server.close(resolve)); const target = resolve(directory); if (target.startsWith(resolve(tmpdir()) + sep)) await rm(target, { recursive: true, force: true }); });
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const cli = async args => (await exec(process.execPath, ['cli/leleka.mjs', '--data-dir', join(directory, 'client'), ...args], { encoding: 'utf8' })).stdout;
+  assert.match(await cli(['clone', url]), /скопійовано/);
+  assert.match(await cli(['entry', 'new', 'Реальний CLI запис', '--body', 'Думка через системний термінал']), /Створено запис/);
+  assert.match(await cli(['commit', '-m', 'CLI milestone']), /CLI milestone/);
+  await cli(['pull']);
+  let remote = await (await fetch(`${url}/api/workspace`)).json();
+  assert.equal(current(remote.state.journals[0]).data.entries.some(e => e.title === 'Реальний CLI запис'), false);
+  await cli(['push']);
+  remote = await (await fetch(`${url}/api/workspace`)).json();
+  assert.equal(current(remote.state.journals[0]).data.entries.some(e => e.title === 'Реальний CLI запис'), true);
+  assert.match(await cli(['entry', 'list']), /Реальний CLI запис/);
+});

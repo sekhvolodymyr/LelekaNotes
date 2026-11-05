@@ -4,9 +4,17 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 const screenshots = join(tmpdir(), 'lelekanotes-qa');
 test.beforeAll(async () => { await mkdir(screenshots, { recursive: true }); });
+test.beforeEach(async ({ page }) => {
+  page.runtimeErrors = [];
+  page.on('pageerror', error => page.runtimeErrors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') page.runtimeErrors.push(message.text()); });
+});
+test.afterEach(async ({ page }) => { expect(page.runtimeErrors).toEqual([]); });
 test('desktop identity, visual shell, editor, manual commit, history and restore', async ({ page }) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto('/'); await expect(page).toHaveTitle('LelekaNotes — мій щоденник');
+  await expect(page).toHaveURL('http://127.0.0.1:5191/');
+  await expect(page.locator('vite-error-overlay')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Новий запис', exact: true })).toBeVisible();
   await expect(page.getByLabel('Назва запису')).toHaveValue('Маленькі кроки, великі зміни');
   await page.screenshot({ path: join(screenshots, 'desktop.png'), fullPage: false });
@@ -97,4 +105,27 @@ test('browser push can be read by a fresh client and preserves publication snaps
   await expect(page.getByText('Зміни синхронізовано з локальним сервером')).toBeVisible();
   const published = await page.request.get(href); const html = await published.text();
   expect(html).toContain('Синхронізована нотатка'); expect(html).not.toContain('Ця зміна приватна');
+});
+test('branch task stays out of main plan until merge; conflicting text needs an explicit decision', async ({ page }) => {
+  await page.goto('/'); await expect(page.getByLabel('Назва запису')).toBeVisible();
+  await page.getByRole('button', { name: 'Керування гілками' }).click();
+  await page.getByLabel('Нова гілка').fill('новий-розпорядок');
+  await page.getByRole('button', { name: 'Створити й перейти' }).click();
+  await expect(page.getByLabel('Поточна гілка')).toHaveValue('новий-розпорядок');
+  await page.getByLabel('Текст блоку', { exact: true }).first().fill('Альтернативний текст.');
+  await page.getByLabel('Нове завдання в записі').fill('Прогулянка з альтернативної гілки');
+  await page.locator('.inline-task').getByRole('button', { name: 'Додати', exact: true }).click();
+  await page.getByRole('button', { name: 'Мій день', exact: true }).click();
+  await expect(page.getByText('Прогулянка з альтернативної гілки', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Щоденник', exact: true }).click();
+  await page.getByLabel('Поточна гілка').selectOption('main');
+  await page.getByLabel('Текст блоку', { exact: true }).first().fill('Основний текст, змінений окремо.');
+  await page.getByRole('button', { name: 'Керування гілками' }).click();
+  await page.getByRole('button', { name: 'Перевірити й об’єднати' }).click();
+  await expect(page.getByRole('heading', { name: 'Об’єднати зміни' })).toBeVisible();
+  await page.getByRole('radio').nth(1).check();
+  await page.getByRole('button', { name: 'Підтвердити об’єднання' }).click();
+  await expect(page.getByLabel('Текст блоку', { exact: true }).first()).toHaveValue('Альтернативний текст.');
+  await page.getByRole('button', { name: 'Мій день', exact: true }).click();
+  await expect(page.getByText('Прогулянка з альтернативної гілки', { exact: true })).toBeVisible();
 });
