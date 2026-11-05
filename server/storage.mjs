@@ -11,6 +11,14 @@ export function openStore(directory, filename = 'server.db') {
   const upsert = db.prepare('INSERT INTO documents(key,value,revision) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, revision=excluded.revision');
   return {
     database: db,
+    createAccount(values, state, key) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        db.prepare('INSERT INTO users(id,email,name,password_hash,google_sub,email_verified,created_at) VALUES(?,?,?,?,?,?,?)').run(...values);
+        this.write(state, 0, key);
+        db.exec('COMMIT');
+      } catch (error) { db.exec('ROLLBACK'); throw error; }
+    },
     read(key = 'workspace') { const row = select.get(key); return row ? { state: JSON.parse(row.value), revision: row.revision } : null; },
     write(state, revision, key = 'workspace') { upsert.run(key, JSON.stringify(state), revision); },
     remove(key) { db.prepare('DELETE FROM documents WHERE key = ?').run(key); },

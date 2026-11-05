@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
-import { createAuth, accountKey, HttpError } from './auth.mjs';
+import { createAuth, accountKey, HttpError, readJson } from './auth.mjs';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, join, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,8 +11,8 @@ if (existsSync(join(root, '.env'))) process.loadEnvFile(join(root, '.env'));
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
 const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function createApplication({ dataDirectory = process.env.LELEKA_DATA_DIR || join(root, '.leleka'), config = {}, googleProvider } = {}) {
-  const store = openStore(dataDirectory); store.ensure();
+export function createApplication({ dataDirectory = process.env.LELEKA_DATA_DIR || join(root, '.leleka'), config = {}, googleProvider, storage } = {}) {
+  const store = storage || openStore(dataDirectory); if (!storage) store.ensure();
   const authConfig = { appUrl: process.env.APP_URL || null, googleClientId: process.env.GOOGLE_CLIENT_ID || '', googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '', ...config };
   if (authConfig.appUrl) {
     const canonical = new URL(authConfig.appUrl);
@@ -20,7 +20,7 @@ export function createApplication({ dataDirectory = process.env.LELEKA_DATA_DIR 
     authConfig.appUrl = canonical.origin;
   }
   const auth = createAuth(store, authConfig, googleProvider);
-  const server = createServer(async (req, res) => {
+  const handler = async (req, res) => {
     const json = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
     try {
       const host = req.headers.host || '';
@@ -34,22 +34,19 @@ export function createApplication({ dataDirectory = process.env.LELEKA_DATA_DIR 
       if (url.pathname.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
       if (await auth.handle(req, res, url, json)) return;
       if (url.pathname === '/api/health' && req.method === 'GET') return json(200, { name: 'LelekaNotes', mode: 'accounts', schema: 1 });
-      if (url.pathname === '/api/workspace' && req.method === 'GET') { const user = auth.requireUser(req); return json(200, store.read(accountKey(user.id))); }
+      if (url.pathname === '/api/workspace' && req.method === 'GET') { const user = await auth.requireUser(req); return json(200, await store.read(accountKey(user.id))); }
       if (url.pathname === '/api/workspace' && req.method === 'PUT') {
-        const user = auth.requireUser(req);
-        if (!req.headers['content-type']?.startsWith('application/json')) return json(415, { error: 'Потрібен application/json.' });
-        let bytes = 0; const chunks = [];
-        for await (const chunk of req) { bytes += chunk.length; if (bytes > 20 * 1024 * 1024) return json(413, { error: 'Ліміт локального MVP — 20 МБ на запит.' }); chunks.push(chunk); }
-        let input; try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return json(400, { error: 'Некоректний JSON.' }); }
+        const user = await auth.requireUser(req);
+        const input = await readJson(req, storage ? 4 * 1024 * 1024 : 20 * 1024 * 1024);
         if (!Number.isInteger(input.revision)) return json(400, { error: 'Вкажи ревізію для синхронізації.' });
-        try { const result = store.compareAndSwap(input.state, input.revision, input.replace === true, accountKey(user.id)); return json(result.ok ? 200 : 409, result); }
+        try { const result = await store.compareAndSwap(input.state, input.revision, input.replace === true, accountKey(user.id)); return json(result.ok ? 200 : 409, result); }
         catch (e) { return json(400, { error: e.message }); }
       }
       if (url.pathname.startsWith('/api/')) return json(404, { error: 'API-маршрут не знайдено.' });
       if (!['GET', 'HEAD'].includes(req.method)) return json(405, { error: 'Метод не підтримується.' });
       if (url.pathname.startsWith('/p/')) {
         const segments = url.pathname.split('/').filter(Boolean);
-        const publication = segments.length === 3 && /^[a-f0-9-]{36}$/.test(segments[1]) ? store.read(accountKey(segments[1]))?.state.publications.find(p => p.id === segments[2]) : null;
+        const publication = segments.length === 3 && /^[a-f0-9-]{36}$/.test(segments[1]) ? (await store.read(accountKey(segments[1])))?.state.publications.find(p => p.id === segments[2]) : null;
         if (!publication) return json(404, { error: 'Публікацію не знайдено або знято.' });
         const e = publication.entry;
         const blocks = e.blocks.map(b => b.type === 'heading' ? `<h2>${escape(b.text)}</h2>` : b.type === 'quote' ? `<blockquote>${escape(b.text)}</blockquote>` : `<p>${b.type === 'check' ? (b.checked ? '☑ ' : '☐ ') : ''}${escape(b.text)}</p>`).join('');
@@ -69,9 +66,10 @@ export function createApplication({ dataDirectory = process.env.LELEKA_DATA_DIR 
         res.end(req.method === 'HEAD' ? undefined : content);
       } catch { json(503, { error: 'Спочатку виконай npm run build або запусти npm run dev.' }); }
     } catch (error) { if (!(error instanceof HttpError)) console.error('Request failed:', error.name); if (!res.headersSent) json(error instanceof HttpError ? error.status : 500, { error: error instanceof HttpError ? error.message : 'Не вдалося виконати запит.', ...(error instanceof HttpError && error.code ? { code: error.code } : {}) }); else res.end(); }
-  });
+  };
+  const server = createServer(handler);
   server.on('close', () => store.close());
-  return { server, store };
+  return { server, store, handler };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

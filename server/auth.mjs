@@ -14,6 +14,12 @@ export class HttpError extends Error { constructor(status, message, code) { supe
 
 export async function readJson(req, limit = 16384) {
   if (!req.headers['content-type']?.startsWith('application/json')) throw new HttpError(415, 'Потрібен application/json.');
+  if (req.body !== undefined && req.body !== null) {
+    const text = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+    if (Buffer.byteLength(text) > limit) throw new HttpError(413, 'Запит перевищує допустимий розмір.');
+    try { const value = JSON.parse(text); if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(); return value; }
+    catch { throw new HttpError(400, 'Некоректний JSON.'); }
+  }
   let bytes = 0; const chunks = [];
   for await (const chunk of req) { bytes += chunk.length; if (bytes > limit) throw new HttpError(413, 'Запит перевищує допустимий розмір.'); chunks.push(chunk); }
   try { const value = JSON.parse(Buffer.concat(chunks).toString('utf8')); if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(); return value; }
@@ -38,17 +44,21 @@ async function checkPassword(password, stored) {
 
 export function createAuth(store, config = {}, providerOverride) {
   const db = store.database;
-  db.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, password_hash TEXT, google_sub TEXT UNIQUE, email_verified INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+  const ready = db.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, password_hash TEXT, google_sub TEXT UNIQUE, email_verified INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS oauth_states (state_hash TEXT PRIMARY KEY, binding_hash TEXT NOT NULL, verifier TEXT NOT NULL, nonce TEXT NOT NULL, link_user_id TEXT, expires_at INTEGER NOT NULL);`);
   const enabled = !!(config.googleClientId && config.googleClientSecret);
   const origin = req => config.appUrl || `http://${req.headers.host}`;
   const cookie = (req, name, value, seconds) => `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${origin(req).startsWith('https://') ? '; Secure' : ''}`;
-  const byId = id => db.prepare('SELECT * FROM users WHERE id = ?').get(id);
-  const byEmail = email => db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-  const byGoogle = sub => db.prepare('SELECT * FROM users WHERE google_sub = ?').get(sub);
+  const byId = async id => await db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  const byEmail = async email => await db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+  const byGoogle = async sub => await db.prepare('SELECT * FROM users WHERE google_sub = ?').get(sub);
   const limits = new Map();
-  function throttle(key, max, window = 900000) {
+  async function throttle(key, max, window = 900000) {
+    if (store.consumeLimit) {
+      if (!(await store.consumeLimit(key, max, window))) throw new HttpError(429, 'Забагато спроб. Спробуй пізніше.');
+      return;
+    }
     const now = Date.now();
     if (limits.size > 2000) for (const [id, v] of limits) if (v.end < now) limits.delete(id);
     const current = limits.get(key);
@@ -56,39 +66,34 @@ export function createAuth(store, config = {}, providerOverride) {
     if (current.count >= max) throw new HttpError(429, 'Забагато спроб. Спробуй пізніше.');
     current.count++;
   }
-  function createUser({ email, name, password = null, googleSub = null, verified = false }) {
+  async function createUser({ email, name, password = null, googleSub = null, verified = false }) {
     const id = uid();
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      db.prepare('INSERT INTO users(id,email,name,password_hash,google_sub,email_verified,created_at) VALUES(?,?,?,?,?,?,?)').run(id, email, name, password, googleSub, verified ? 1 : 0, Date.now());
-      const state = makeWorkspace({ samples: false }); state.profile.name = name;
-      store.write(state, 0, accountKey(id));
-      db.exec('COMMIT');
-      return byId(id);
-    } catch (error) { db.exec('ROLLBACK'); throw error; }
+    const state = makeWorkspace({ samples: false }); state.profile.name = name;
+    await store.createAccount([id, email, name, password, googleSub, verified ? 1 : 0, Date.now()], state, accountKey(id));
+    return await byId(id);
   }
-  function createSession(userId) {
+  async function createSession(userId) {
     const raw = token(); const expiresAt = Date.now() + SESSION_MS;
-    db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
-    db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(digest(raw), userId, expiresAt);
+    await db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+    await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(digest(raw), userId, expiresAt);
     return { token: raw, expiresAt };
   }
-  function authenticate(req) {
+  async function authenticate(req) {
     const raw = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : cookies(req).leleka_session;
     if (!raw || !/^[A-Za-z0-9_-]{43}$/.test(raw)) return null;
-    const session = db.prepare('SELECT * FROM sessions WHERE token_hash = ? AND expires_at > ?').get(digest(raw), Date.now());
+    const session = await db.prepare('SELECT * FROM sessions WHERE token_hash = ? AND expires_at > ?').get(digest(raw), Date.now());
     if (!session) return null;
-    const row = byId(session.user_id);
+    const row = await byId(session.user_id);
     return row ? { user: publicUser(row), expiresAt: session.expires_at, tokenHash: session.token_hash } : null;
   }
-  function requireUser(req) {
-    const session = authenticate(req);
+  async function requireUser(req) {
+    const session = await authenticate(req);
     if (!session) throw new HttpError(401, 'Увійди в акаунт, щоб продовжити.');
     if (req.headers['x-leleka-user'] && req.headers['x-leleka-user'] !== session.user.id) throw new HttpError(409, 'Акаунт змінився в іншій вкладці. Перезавантаж сторінку.', 'ACCOUNT_CHANGED');
     return session.user;
   }
-  function signedIn(req, res, row, json, asCli = false) {
-    const session = createSession(row.id);
+  async function signedIn(req, res, row, json, asCli = false) {
+    const session = await createSession(row.id);
     if (!asCli) res.setHeader('Set-Cookie', cookie(req, 'leleka_session', session.token, SESSION_MS / 1000));
     json(200, { user: publicUser(row), expiresAt: session.expiresAt, ...(asCli ? { token: session.token } : {}) });
   }
@@ -106,51 +111,52 @@ export function createAuth(store, config = {}, providerOverride) {
     },
   };
   async function handle(req, res, url, json) {
+    await ready;
     const path = url.pathname;
     if (!path.startsWith('/api/auth/')) return false;
     if (path === '/api/auth/session' && req.method === 'GET') {
-      const session = authenticate(req);
+      const session = await authenticate(req);
       json(200, { user: session?.user || null, expiresAt: session?.expiresAt || null, googleEnabled: enabled, googleStartUrl: `${origin(req)}/api/auth/google/start` }); return true;
     }
     if (['/api/auth/register', '/api/auth/login', '/api/auth/cli/login'].includes(path) && req.method === 'POST') {
       const input = await readJson(req); const email = cleanEmail(input.email);
       if (!validEmail(email) || typeof input.password !== 'string' || input.password.length > 128 || input.password.length < 1) throw new HttpError(400, 'Вкажи коректний email і пароль.');
-      const ip = req.socket.remoteAddress || 'local';
+      const ip = (config.trustVercelProxy ? req.headers['x-vercel-forwarded-for']?.split(',')[0]?.trim() : req.socket.remoteAddress) || 'local';
       if (path === '/api/auth/register') {
-        throttle(`register:${ip}`, 20, 3600000);
+        await throttle(`register:${ip}`, 20, 3600000);
         if (input.password.length < 10) throw new HttpError(400, 'Пароль має містити щонайменше 10 символів.');
         const name = typeof input.name === 'string' ? input.name.trim() : '';
         if (!name || name.length > 80) throw new HttpError(400, 'Вкажи ім’я до 80 символів.');
         const hash = await passwordHash(input.password);
-        if (byEmail(email)) throw new HttpError(409, 'Не вдалося зареєструвати цей email. Спробуй увійти в акаунт.');
+        if (await byEmail(email)) throw new HttpError(409, 'Не вдалося зареєструвати цей email. Спробуй увійти в акаунт.');
         let row;
-        try { row = createUser({ email, name, password: hash }); }
+        try { row = await createUser({ email, name, password: hash }); }
         catch { throw new HttpError(409, 'Не вдалося зареєструвати цей email. Спробуй увійти в акаунт.'); }
-        signedIn(req, res, row, json); return true;
+        await signedIn(req, res, row, json); return true;
       }
       const limitKey = `login:${ip}:${digest(email)}`;
-      throttle(limitKey, 10); throttle(`login-ip:${ip}`, 100);
-      const row = byEmail(email);
+      await throttle(limitKey, 10); await throttle(`login-ip:${ip}`, 100);
+      const row = await byEmail(email);
       if (!(await checkPassword(input.password, row?.password_hash))) throw new HttpError(401, 'Неправильний email або пароль.');
-      limits.delete(limitKey);
-      signedIn(req, res, row, json, path === '/api/auth/cli/login'); return true;
+      limits.delete(limitKey); if (store.clearLimit) await store.clearLimit(limitKey);
+      await signedIn(req, res, row, json, path === '/api/auth/cli/login'); return true;
     }
     if (path === '/api/auth/logout' && req.method === 'POST') {
-      const session = authenticate(req);
-      if (session) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(session.tokenHash);
+      const session = await authenticate(req);
+      if (session) await db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(session.tokenHash);
       res.setHeader('Set-Cookie', cookie(req, 'leleka_session', '', 0)); json(200, { ok: true }); return true;
     }
     if (path === '/api/auth/cli-token' && req.method === 'POST') {
-      const user = requireUser(req); const session = createSession(user.id);
+      const user = await requireUser(req); const session = await createSession(user.id);
       json(200, { token: session.token, expiresAt: session.expiresAt }); return true;
     }
     if (path === '/api/auth/google/start' && req.method === 'GET') {
       if (!enabled) throw new HttpError(503, 'Вхід через Google ще не налаштований на сервері.');
-      throttle(`google:${req.socket.remoteAddress}`, 30);
-      const linkUserId = url.searchParams.get('link') === '1' ? requireUser(req).id : null;
+      await throttle(`google:${config.trustVercelProxy ? req.headers['x-vercel-forwarded-for'] : req.socket.remoteAddress}`, 30);
+      const linkUserId = url.searchParams.get('link') === '1' ? (await requireUser(req)).id : null;
       const state = token(); const binding = token(); const verifier = token(); const nonce = token();
-      db.prepare('DELETE FROM oauth_states WHERE expires_at < ?').run(Date.now());
-      db.prepare('INSERT INTO oauth_states VALUES(?,?,?,?,?,?)').run(digest(state), digest(binding), verifier, nonce, linkUserId, Date.now() + 600000);
+      await db.prepare('DELETE FROM oauth_states WHERE expires_at < ?').run(Date.now());
+      await db.prepare('INSERT INTO oauth_states VALUES(?,?,?,?,?,?)').run(digest(state), digest(binding), verifier, nonce, linkUserId, Date.now() + 600000);
       res.setHeader('Set-Cookie', cookie(req, 'leleka_oauth', binding, 600));
       res.writeHead(302, { Location: google.authorization({ redirectUri: `${origin(req)}/api/auth/google/callback`, state, nonce, verifier }) }); res.end(); return true;
     }
@@ -159,26 +165,25 @@ export function createAuth(store, config = {}, providerOverride) {
       try {
         if (!enabled) throw new Error();
         const raw = url.searchParams.get('state') || ''; const binding = cookies(req).leleka_oauth || '';
-        const pending = db.prepare('SELECT * FROM oauth_states WHERE state_hash = ?').get(digest(raw));
+        const pending = await db.prepare('DELETE FROM oauth_states WHERE state_hash = ? AND binding_hash = ? RETURNING *').get(digest(raw), digest(binding));
         if (!pending || pending.expires_at < Date.now() || digest(binding) !== pending.binding_hash) { errorCode = 'google_state'; throw new Error(); }
-        db.prepare('DELETE FROM oauth_states WHERE state_hash = ?').run(digest(raw));
         if (url.searchParams.has('error')) { errorCode = 'google_cancelled'; throw new Error(); }
         const code = url.searchParams.get('code'); if (!code) throw new Error();
         const payload = await google.exchange({ code, redirectUri: `${origin(req)}/api/auth/google/callback`, verifier: pending.verifier });
         if (!payload || typeof payload.sub !== 'string' || !payload.sub || payload.sub.length > 255 || payload.nonce !== pending.nonce || payload.email_verified !== true || !validEmail(cleanEmail(payload.email))) throw new Error();
-        let row = byGoogle(payload.sub);
+        let row = await byGoogle(payload.sub);
         if (pending.link_user_id) {
-          const active = authenticate(req);
+          const active = await authenticate(req);
           if (active?.user.id !== pending.link_user_id || (row && row.id !== pending.link_user_id)) { errorCode = 'google_link'; throw new Error(); }
-          row = byId(pending.link_user_id);
+          row = await byId(pending.link_user_id);
           if (row.google_sub && row.google_sub !== payload.sub) { errorCode = 'google_link'; throw new Error(); }
-          db.prepare('UPDATE users SET google_sub = ?, email_verified = CASE WHEN email = ? THEN 1 ELSE email_verified END WHERE id = ?').run(payload.sub, cleanEmail(payload.email), row.id);
-          row = byId(row.id);
+          await db.prepare('UPDATE users SET google_sub = ?, email_verified = CASE WHEN email = ? THEN 1 ELSE email_verified END WHERE id = ?').run(payload.sub, cleanEmail(payload.email), row.id);
+          row = await byId(row.id);
         } else if (!row) {
-          if (byEmail(cleanEmail(payload.email))) { errorCode = 'google_existing_email'; throw new Error(); }
-          row = createUser({ email: cleanEmail(payload.email), name: (typeof payload.name === 'string' ? payload.name.trim().slice(0, 80) : '') || cleanEmail(payload.email).split('@')[0], googleSub: payload.sub, verified: true });
+          if (await byEmail(cleanEmail(payload.email))) { errorCode = 'google_existing_email'; throw new Error(); }
+          row = await createUser({ email: cleanEmail(payload.email), name: (typeof payload.name === 'string' ? payload.name.trim().slice(0, 80) : '') || cleanEmail(payload.email).split('@')[0], googleSub: payload.sub, verified: true });
         }
-        const session = createSession(row.id);
+        const session = await createSession(row.id);
         res.setHeader('Set-Cookie', [cookie(req, 'leleka_session', session.token, SESSION_MS / 1000), cookie(req, 'leleka_oauth', '', 0)]);
         res.writeHead(302, { Location: `${origin(req)}/` }); res.end(); return true;
       } catch {

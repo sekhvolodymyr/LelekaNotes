@@ -12,3 +12,6 @@ LelekaNotes-*.json
 *.db-wal
 playwright-report/
 test-results/
+
+.vercel
+.env*

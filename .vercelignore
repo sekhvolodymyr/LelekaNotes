@@ -1,0 +1,10 @@
+.git
+.leleka
+.env*
+!.env.example
+tests
+test-results
+playwright-report
+docs/design-concept.png
+*.db*
+*.backup.json
