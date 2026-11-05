@@ -126,6 +126,35 @@ export function restoreEntry(journal, commitId, entryId, author) {
   data.tasks.push(...clone(source.data.tasks.filter(t => t.entryId === entryId)));
   return commit(journal, { entryId, kind: 'restore', message: `Відновлення: ${source.message}`, author });
 }
+export function editEntry(journal, entryId, { title, date, markdown }, author) {
+  if (!title?.trim()) throw new Error('Вкажи назву запису.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) throw new Error('Вкажи дату запису.');
+  const entry = entryById(journal, entryId);
+  fromMarkdown(`# ${title.trim()}\n\n${markdown}`, entry);
+  entry.date = date;
+  return commit(journal, { entryId, kind: 'manual', message: `Редагування: ${entry.title}`, author });
+}
+export function deleteEntry(journal, entryId, author) {
+  const entry = entryById(journal, entryId);
+  // Capture this entry's latest draft before deletion, without committing other drafts.
+  if (isDirty(journal, entryId)) commit(journal, { entryId, kind: 'auto', message: `Перед видаленням: ${entry.title}`, author });
+  const branch = current(journal);
+  const working = branch.data;
+  const remove = data => {
+    data.entries = data.entries.filter(e => e.id !== entryId);
+    data.entries.forEach(e => { if (e.parentId === entryId) e.parentId = null; });
+    data.tasks = data.tasks.filter(t => t.entryId !== entryId);
+  };
+  // Apply deletion and child reparenting to the committed version only.
+  branch.data = clone(headData(journal));
+  let result;
+  try {
+    remove(branch.data);
+    result = commit(journal, { kind: 'delete', message: `Видалено: ${entry.title}`, author });
+  } finally { branch.data = working; }
+  remove(working);
+  return result;
+}
 export function createBranch(journal, name) {
   if (!/^[\p{L}\p{N}_/-]{1,60}$/u.test(name) || name.includes('..')) throw new Error('Назва гілки: літери, цифри, /, - або _.');
   if (journal.branches.some(b => b.id === name)) throw new Error('Така гілка вже існує.');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeWorkspace, newEntry, current, commit, isDirty, clone, restoreEntry, createBranch, switchBranch, mergeBranch, mergeWorkspaces, completeTask, setMetric, fromMarkdown, toMarkdown, validateWorkspace, today, uid, history } from '../core/model.mjs';
+import { makeWorkspace, newEntry, current, commit, isDirty, clone, restoreEntry, editEntry, deleteEntry, createBranch, switchBranch, mergeBranch, mergeWorkspaces, completeTask, setMetric, fromMarkdown, toMarkdown, validateWorkspace, today, uid, history } from '../core/model.mjs';
 import { executeCommand, tokenize } from '../core/commands.mjs';
 
 function fixture() { const state = makeWorkspace(); return { state, j: state.journals[0], e: current(state.journals[0]).data.entries[0] }; }
@@ -103,4 +103,36 @@ test('manual checkpoints remain visible even after automatic saving', () => {
   commit(j, { kind: 'auto', entryId: e.id }); assert.equal(j.commits.length, count);
   const c = commit(j, { kind: 'manual', message: 'Named checkpoint', entryId: e.id });
   assert.equal(history(j, e.id)[0].id, c.id);
+});
+test('explicit editing commits only the selected entry and preserves replies, tags and tasks', () => {
+  const { j, e } = fixture(); const original = clone(e); const tasks = clone(current(j).data.tasks);
+  const other = current(j).data.entries[1]; other.blocks[0].text = 'Uncommitted unrelated draft';
+  const result = editEntry(j, e.id, { title: 'Оновлена назва', date: '2026-11-01', markdown: 'Оновлений текст' }, 'Власник');
+  assert.equal(e.title, 'Оновлена назва'); assert.equal(e.date, '2026-11-01'); assert.equal(e.blocks[0].text, 'Оновлений текст');
+  assert.equal(e.blocks[0].id, original.blocks[0].id); assert.deepEqual(e.replies, original.replies); assert.deepEqual(e.tags, original.tags); assert.deepEqual(current(j).data.tasks, tasks);
+  assert.equal(result.author, 'Власник'); assert.match(result.message, /Редагування/);
+  assert.equal(isDirty(j, e.id), false); assert.equal(isDirty(j, other.id), true);
+  assert.notEqual(result.data.entries.find(x => x.id === other.id).blocks[0].text, other.blocks[0].text);
+});
+test('deletion preserves the final draft, reparents children and leaves unrelated drafts and branches unchanged', () => {
+  const { j, e } = fixture(); const child = current(j).data.entries[1]; child.parentId = e.id; commit(j);
+  createBranch(j, 'інша-гілка'); switchBranch(j, 'main');
+  const working = current(j).data; const target = working.entries.find(x => x.id === e.id); const childDraft = working.entries.find(x => x.id === child.id);
+  target.blocks[0].text = 'Last draft before deletion'; childDraft.blocks[0].text = 'Unrelated child draft';
+  const result = deleteEntry(j, e.id, 'Власник');
+  assert.equal(working.entries.some(x => x.id === e.id), false); assert.equal(working.tasks.some(t => t.entryId === e.id), false);
+  assert.equal(childDraft.parentId, null); assert.equal(childDraft.blocks[0].text, 'Unrelated child draft');
+  assert.equal(result.data.entries.find(x => x.id === child.id).parentId, null);
+  assert.notEqual(result.data.entries.find(x => x.id === child.id).blocks[0].text, childDraft.blocks[0].text);
+  assert.equal(isDirty(j, child.id), true); assert.ok(j.branches.find(b => b.id === 'інша-гілка').data.entries.some(x => x.id === e.id));
+  const preserved = history(j, e.id).find(c => c.data.entries.find(x => x.id === e.id)?.blocks[0].text === 'Last draft before deletion');
+  assert.ok(preserved); restoreEntry(j, preserved.id, e.id, 'Власник');
+  assert.equal(current(j).data.entries.find(x => x.id === e.id).blocks[0].text, 'Last draft before deletion');
+  assert.ok(current(j).data.tasks.some(t => t.entryId === e.id));
+});
+test('invalid editing or deletion of an unknown entry does not mutate the journal', () => {
+  const { j, e } = fixture(); const before = clone(j);
+  assert.throws(() => editEntry(j, e.id, { title: ' ', date: today(), markdown: 'text' }, 'Власник'));
+  assert.throws(() => editEntry(j, e.id, { title: 'Valid', date: '', markdown: 'text' }, 'Власник'));
+  assert.throws(() => deleteEntry(j, 'missing', 'Власник')); assert.deepEqual(j, before);
 });
