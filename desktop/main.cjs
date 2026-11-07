@@ -1,5 +1,6 @@
 const { app, BrowserWindow, Menu, shell, ipcMain, session, dialog } = require('electron');
-const { join } = require('node:path');
+const { join, basename } = require('node:path');
+const { mkdir, writeFile } = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 const { randomBytes, createHash } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
@@ -96,6 +97,26 @@ else {
   app.whenReady().then(() => {
     ipcMain.handle('desktop:sign-in', event => { if (!trusted(event)) throw new Error('Untrusted page'); return connectInBrowser(); });
     ipcMain.handle('desktop:reconnect', event => { if (!trusted(event)) throw new Error('Untrusted page'); return window.loadURL(origin); });
+    ipcMain.handle('desktop:save-document', async (event, payload) => {
+      if (!trusted(event) || !sameApp(event.senderFrame.url, origin)) throw new Error('Untrusted page');
+      const filename = typeof payload?.filename === 'string' ? basename(payload.filename).replace(/[<>:"/\\|?*\x00-\x1f]/g, '-') : '';
+      const extension = filename.split('.').at(-1)?.toLowerCase();
+      if (!['pdf', 'docx', 'xls'].includes(extension) || filename.length > 180 || !ArrayBuffer.isView(payload?.bytes) || payload.bytes.byteLength > 50 * 1024 * 1024) throw new Error('Некоректний файл експорту.');
+      const bytes = Buffer.from(payload.bytes.buffer, payload.bytes.byteOffset, payload.bytes.byteLength);
+      const signature = { pdf: '%PDF-', docx: '504b0304', xls: 'd0cf11e0a1b11ae1' };
+      const valid = extension === 'pdf' ? bytes.subarray(0, 5).toString() === signature.pdf : bytes.subarray(0, extension === 'docx' ? 4 : 8).toString('hex') === signature[extension];
+      if (!valid) throw new Error('Вміст файлу не відповідає формату.');
+      let target;
+      if (testUrl) { const folder = join(app.getPath('userData'), 'exports'); await mkdir(folder, { recursive: true }); target = join(folder, filename); }
+      else {
+        const result = await dialog.showSaveDialog(window, { title: 'Зберегти документ LelekaNotes', defaultPath: join(app.getPath('downloads'), filename),
+          filters: [{ name: extension.toUpperCase(), extensions: [extension] }], properties: ['showOverwriteConfirmation'] });
+        if (result.canceled || !result.filePath) return { saved: false };
+        target = result.filePath;
+      }
+      await writeFile(target, bytes);
+      return { saved: true };
+    });
     createWindow();
   });
   app.on('window-all-closed', () => app.quit());

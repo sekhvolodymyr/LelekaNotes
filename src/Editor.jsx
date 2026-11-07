@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { CalendarDays, Tag, Plus, Trash2, MessageCircle, Send, CornerDownRight, Check, Heading2, ListTodo, Quote, Type } from 'lucide-react';
+import { CalendarDays, Tag, Plus, Trash2, MessageCircle, Send, CornerDownRight, Check, Heading2, ListTodo, Quote, Type, Download } from 'lucide-react';
 import { AutoTextarea, Button, prettyDate, shortTime } from './ui.jsx';
 import { block, uid, now, toMarkdown, fromMarkdown } from '../core/model.mjs';
+import { DOCUMENT_FONTS, documentFont } from '../core/fonts.mjs';
+import './document-tools.css';
 
 function Reply({ reply, replies, onReply, depth = 0 }) {
   return <div className={`reply ${depth ? 'nested' : ''}`}>
@@ -11,7 +13,7 @@ function Reply({ reply, replies, onReply, depth = 0 }) {
   </div>;
 }
 
-export function Editor({ entry, tasks, mode, patchEntry, toggleTask, addTask, metrics, metricValues, setMetricValue, showMetricBlock, onDelete, author }) {
+export function Editor({ entry, tasks, mode, patchEntry, toggleTask, addTask, metrics, metricValues, setMetricValue, showMetricBlock, onDelete, onExport, author }) {
   const [replyText, setReplyText] = useState('');
   const [parentReply, setParentReply] = useState(null);
   const [tagText, setTagText] = useState('');
@@ -22,7 +24,9 @@ export function Editor({ entry, tasks, mode, patchEntry, toggleTask, addTask, me
     patchEntry(e => e.replies.push({ id: uid(), parentId: parentReply, text: replyText.trim(), author: author || 'Мій простір', time: now() }));
     setReplyText(''); setParentReply(null);
   };
-  return <article className="document" key={entry.id}>
+  const font = documentFont(entry.fontId);
+  return <article className="document" key={`${entry.id}:${font.id}`} style={{ '--document-font': font.css }}>
+    <div className="document-formatbar"><label>Шрифт<select aria-label="Шрифт запису" value={font.id} onChange={event => patchEntry(item => { item.fontId = event.target.value; })}>{DOCUMENT_FONTS.map(font => <option key={font.id} value={font.id}>{font.name} — {font.description}</option>)}</select></label><Button onClick={onExport}><Download size={15} />Зберегти як…</Button></div>
     <AutoTextarea aria-label="Назва запису" className="document-title" placeholder="Без назви" value={entry.title} onChange={event => patchEntry(e => { e.title = event.target.value; })} />
     <div className="document-meta"><CalendarDays size={16} /><input aria-label="Дата запису" type="date" value={entry.date} onChange={event => patchEntry(e => { e.date = event.target.value; })} /><span className="date-readable">{prettyDate(entry.date)}</span></div>
     <div className="tags"><Tag size={16} />{entry.tags.map(tag => <button key={tag} title="Прибрати тег" onClick={() => patchEntry(e => { e.tags = e.tags.filter(t => t !== tag); })}>{tag}<span>×</span></button>)}<input aria-label="Додати тег" placeholder="Додати тег…" value={tagText} onChange={e => setTagText(e.target.value)} onKeyDown={event => { if (event.key === 'Enter' && tagText.trim()) { event.preventDefault(); patchEntry(e => { if (!e.tags.includes(tagText.trim())) e.tags.push(tagText.trim()); }); setTagText(''); } }} /></div>

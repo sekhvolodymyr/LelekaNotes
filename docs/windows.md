@@ -5,9 +5,9 @@ web synchronization changes. The main branch is not merged or rewritten.
 
 ## Install
 
-Run `LelekaNotes-Setup-0.2.0-x64.exe` on Windows 10/11 x64. Installation is per user;
+Run `LelekaNotes-Setup-0.3.0-x64.exe` on Windows 10/11 x64. Installation is per user;
 choose the destination and optional desktop shortcut. The portable alternative is
-`LelekaNotes-Portable-0.2.0-x64.exe`. The current build is not digitally signed.
+`LelekaNotes-Portable-0.3.0-x64.exe`. The current build is not digitally signed.
 
 Sign in with the same account as at https://lelekanotes.vercel.app. The desktop
 client loads the current web application over HTTPS and uses the same private
@@ -61,3 +61,5 @@ signed public distribution.
 The Electron renderer is sandboxed, with context isolation and Node integration
 disabled. Navigation is restricted to the application origin; external HTTP(S)
 links open in the system browser. No shell/file APIs are exposed to remote pages.
+
+Шрифти та експорт PDF, DOCX, XLS: [інструкція](export.md).

@@ -1,5 +1,5 @@
 import { _electron as electron, chromium, expect } from '@playwright/test';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, readFile, copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { once } from 'node:events';
@@ -36,9 +36,25 @@ try {
   await app.getByRole('dialog').getByLabel('Назва', { exact: true }).fill('Windows → Web');
   await app.getByRole('dialog').getByRole('button', { name: 'Створити запис', exact: true }).click();
   await app.getByLabel('Текст блоку', { exact: true }).fill('Створено у Windows без ручної синхронізації.');
+  await app.getByLabel('Шрифт запису').selectOption('pt-sans');
   await expect(web.getByLabel('Назва запису')).toHaveValue('Windows → Web', { timeout: 30000 });
   await expect(web.getByLabel('Текст блоку', { exact: true })).toHaveValue('Створено у Windows без ручної синхронізації.');
+  await expect(web.getByLabel('Шрифт запису')).toHaveValue('pt-sans');
   console.log('PASS Windows → Web automatic synchronization');
+  await app.getByRole('button', { name: 'Зберегти як…', exact: true }).click();
+  for (const format of ['pdf', 'docx', 'xls']) {
+    await app.getByRole('radio', { name: new RegExp(format.toUpperCase()) }).check();
+    await app.getByRole('button', { name: `Завантажити ${format.toUpperCase()}`, exact: true }).click();
+    const file = join(directory, 'profile', 'exports', `LelekaNotes-Windows → Web.${format}`);
+    await expect.poll(async () => { try { return (await readFile(file)).length; } catch { return 0; } }, { timeout: 20000 }).toBeGreaterThan(0);
+    const bytes = await readFile(file);
+    if (format === 'pdf') expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+    if (format === 'docx') expect(bytes.subarray(0, 4).toString('hex')).toBe('504b0304');
+    if (format === 'xls') expect(bytes.subarray(0, 8).toString('hex')).toBe('d0cf11e0a1b11ae1');
+    await copyFile(file, join(screenshots, `windows-export.${format}`));
+  }
+  await app.getByRole('button', { name: 'Закрити', exact: true }).last().click();
+  console.log('PASS Windows PDF DOCX XLS downloads and synchronized font selection');
   await web.getByLabel('Текст блоку', { exact: true }).fill('Оновлено у вебверсії.');
   await expect(app.getByLabel('Текст блоку', { exact: true })).toHaveValue('Оновлено у вебверсії.', { timeout: 30000 });
   console.log('PASS Web → Windows automatic synchronization');

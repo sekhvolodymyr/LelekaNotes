@@ -18,7 +18,11 @@ export function Button({ children, primary = false, className = '', ...props }) 
 }
 export function AutoTextarea({ value, className = '', ...props }) {
   const ref = useRef(null);
-  useEffect(() => { const el = ref.current; if (el) { el.style.height = '0px'; el.style.height = `${Math.max(el.scrollHeight, 30)}px`; } }, [value]);
+  useEffect(() => {
+    const resize = () => { const el = ref.current; if (el) { el.style.height = '0px'; el.style.height = `${Math.max(el.scrollHeight, 30)}px`; } };
+    resize(); document.fonts?.ready.then(resize); document.fonts?.addEventListener('loadingdone', resize);
+    return () => document.fonts?.removeEventListener('loadingdone', resize);
+  }, [value]);
   return <textarea ref={ref} className={`auto-textarea ${className}`} rows={1} value={value} {...props} />;
 }
 export const prettyDate = (date, options) => new Date(date?.length === 10 ? `${date}T12:00:00` : date).toLocaleDateString('uk-UA', options ?? { day: 'numeric', month: 'long', year: 'numeric' });
