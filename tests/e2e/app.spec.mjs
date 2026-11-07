@@ -103,7 +103,7 @@ test('browser push can be read by a fresh client and preserves publication snaps
   await page.goto('/'); await expect(page.getByLabel('Назва запису')).toBeVisible();
   await page.getByLabel('Назва запису').fill('Синхронізована нотатка');
   await page.getByRole('button', { name: 'Синхронізувати з сервером' }).click();
-  await expect(page.getByText('Зміни синхронізовано з локальним сервером')).toBeVisible();
+  await expect(page.getByText('Зміни синхронізовано з сервером')).toBeVisible();
   const another = await browser.newContext(); const tab = await another.newPage();
   await tab.request.post('http://127.0.0.1:5191/api/auth/login', { data: account, headers: { 'X-Leleka-Request': '1' } });
   await tab.goto('http://127.0.0.1:5191/');
@@ -115,7 +115,7 @@ test('browser push can be read by a fresh client and preserves publication snaps
   await page.getByRole('button', { name: 'Закрити', exact: true }).click();
   await page.getByLabel('Назва запису').fill('Ця зміна приватна');
   await page.getByRole('button', { name: 'Синхронізувати з сервером' }).click();
-  await expect(page.getByText('Зміни синхронізовано з локальним сервером')).toBeVisible();
+  await expect(page.getByText('Зміни синхронізовано з сервером')).toBeVisible();
   const published = await page.request.get(href); const html = await published.text();
   expect(html).toContain('Синхронізована нотатка'); expect(html).not.toContain('Ця зміна приватна');
 });

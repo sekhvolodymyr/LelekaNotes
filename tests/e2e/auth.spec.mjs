@@ -22,7 +22,7 @@ async function writeNote(page, title, body) {
   await page.getByRole('dialog').getByRole('button', { name: 'Створити запис', exact: true }).click();
   await page.getByLabel('Текст блоку', { exact: true }).fill(body);
   await page.getByRole('button', { name: 'Синхронізувати з сервером' }).click();
-  await expect(page.getByText('Зміни синхронізовано з локальним сервером')).toBeVisible();
+  await expect(page.getByText('Зміни синхронізовано з сервером')).toBeVisible();
 }
 test('email registration, password login, logout and account isolation survive reload', async ({ page }) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message));

@@ -1,0 +1,9 @@
+{
+  "name": "lelekanotes-desktop",
+  "productName": "LelekaNotes",
+  "version": "0.2.0",
+  "description": "Приватний щоденник LelekaNotes для Windows із хмарною синхронізацією",
+  "author": "Volodymyr Sekh",
+  "main": "main.cjs",
+  "private": true
+}

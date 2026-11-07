@@ -46,7 +46,8 @@ export function createAuth(store, config = {}, providerOverride) {
   const db = store.database;
   const ready = db.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, password_hash TEXT, google_sub TEXT UNIQUE, email_verified INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS oauth_states (state_hash TEXT PRIMARY KEY, binding_hash TEXT NOT NULL, verifier TEXT NOT NULL, nonce TEXT NOT NULL, link_user_id TEXT, expires_at INTEGER NOT NULL);`);
+    CREATE TABLE IF NOT EXISTS oauth_states (state_hash TEXT PRIMARY KEY, binding_hash TEXT NOT NULL, verifier TEXT NOT NULL, nonce TEXT NOT NULL, link_user_id TEXT, expires_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS desktop_flows (id TEXT PRIMARY KEY, challenge TEXT NOT NULL, user_id TEXT, expires_at INTEGER NOT NULL);`);
   const enabled = !!(config.googleClientId && config.googleClientSecret);
   const origin = req => config.appUrl || `http://${req.headers.host}`;
   const cookie = (req, name, value, seconds) => `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${origin(req).startsWith('https://') ? '; Secure' : ''}`;
@@ -120,6 +121,37 @@ export function createAuth(store, config = {}, providerOverride) {
     if (path === '/api/auth/session' && req.method === 'GET') {
       const session = await authenticate(req);
       json(200, { user: session?.user || null, expiresAt: session?.expiresAt || null, googleEnabled: enabled, googleStartUrl: `${origin(req)}/api/auth/google/start` }); return true;
+    }
+    if (path.startsWith('/api/auth/desktop/') && req.method === 'POST') {
+      const input = await readJson(req);
+      const valid = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
+      if (!valid(input.id)) throw new HttpError(400, 'Некоректний запит входу Windows.');
+      if (path === '/api/auth/desktop/start') {
+        if (!valid(input.challenge)) throw new HttpError(400, 'Некоректний ключ входу Windows.');
+        const ip = config.trustVercelProxy ? req.headers['x-vercel-forwarded-for'] : req.socket.remoteAddress;
+        await throttle(`desktop:${ip}`, 30);
+        await db.prepare('DELETE FROM desktop_flows WHERE expires_at < ?').run(Date.now());
+        await db.prepare('INSERT INTO desktop_flows(id,challenge,expires_at) VALUES(?,?,?)').run(input.id, input.challenge, Date.now() + 300000);
+        json(200, { url: `${origin(req)}/?desktopConnect=${input.id}`, expiresIn: 300 }); return true;
+      }
+      if (path === '/api/auth/desktop/approve') {
+        const user = await requireUser(req);
+        const row = await db.prepare('UPDATE desktop_flows SET user_id = ? WHERE id = ? AND user_id IS NULL AND expires_at > ? RETURNING id').get(user.id, input.id, Date.now());
+        if (!row) throw new HttpError(410, 'Запит входу Windows уже використаний або застарів.');
+        json(200, { ok: true }); return true;
+      }
+      if (path === '/api/auth/desktop/exchange') {
+        if (!valid(input.verifier)) throw new HttpError(400, 'Некоректний ключ входу Windows.');
+        const challenge = createHash('sha256').update(input.verifier).digest('base64url');
+        const pending = await db.prepare('SELECT * FROM desktop_flows WHERE id = ? AND challenge = ? AND expires_at > ?').get(input.id, challenge, Date.now());
+        if (!pending) throw new HttpError(410, 'Запит входу Windows застарів. Почни ще раз.');
+        if (!pending.user_id) { json(202, { pending: true }); return true; }
+        const claimed = await db.prepare('DELETE FROM desktop_flows WHERE id = ? AND challenge = ? AND user_id IS NOT NULL RETURNING user_id').get(input.id, challenge);
+        if (!claimed) throw new HttpError(410, 'Запит входу Windows вже використаний.');
+        const row = await byId(claimed.user_id);
+        if (!row) throw new HttpError(410, 'Акаунт більше недоступний.');
+        await signedIn(req, res, row, json, true); return true;
+      }
     }
     if (['/api/auth/register', '/api/auth/login', '/api/auth/cli/login'].includes(path) && req.method === 'POST') {
       const input = await readJson(req); const email = cleanEmail(input.email);

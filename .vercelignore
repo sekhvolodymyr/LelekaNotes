@@ -8,3 +8,6 @@ playwright-report
 docs/design-concept.png
 *.db*
 *.backup.json
+desktop
+release
+electron-builder.json

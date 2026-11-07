@@ -1,0 +1,24 @@
+{
+  "appId": "com.lelekanotes.desktop",
+  "productName": "LelekaNotes",
+  "directories": { "app": "desktop", "output": "release/windows", "buildResources": "desktop" },
+  "files": ["*.cjs", "*.html", "icon.ico", "package.json"],
+  "asar": true,
+  "npmRebuild": false,
+  "win": {
+    "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }],
+    "icon": "desktop/icon.ico",
+    "requestedExecutionLevel": "asInvoker"
+  },
+  "nsis": {
+    "artifactName": "LelekaNotes-Setup-${version}-${arch}.${ext}",
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "deleteAppDataOnUninstall": false
+  },
+  "portable": { "artifactName": "LelekaNotes-Portable-${version}-${arch}.${ext}" },
+  "publish": null
+}

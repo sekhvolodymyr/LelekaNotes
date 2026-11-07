@@ -4,6 +4,7 @@ import App from './App.jsx';
 import { AuthContext, authRequest } from './auth-context.js';
 import { loadLocal } from './persistence.js';
 import './auth.css';
+import { DesktopConnect } from './DesktopConnect.jsx';
 
 const CACHE = 'leleka-account-v1';
 const errors = {
@@ -15,6 +16,14 @@ const errors = {
 };
 function cachedAccount() { try { const value = JSON.parse(localStorage.getItem(CACHE)); return value?.user?.id && value.expiresAt > Date.now() ? value : null; } catch { return null; } }
 function remember(value) { try { if (value?.user) localStorage.setItem(CACHE, JSON.stringify({ user: value.user, expiresAt: value.expiresAt })); else localStorage.removeItem(CACHE); } catch { /* No session tokens are stored here. */ } }
+function desktopRequest() {
+  const id = new URL(location.href).searchParams.get('desktopConnect');
+  try {
+    if (id && /^[A-Za-z0-9_-]{43}$/.test(id)) { sessionStorage.setItem('leleka-desktop-connect', JSON.stringify({ id, expiresAt: Date.now() + 300000 })); return id; }
+    const saved = JSON.parse(sessionStorage.getItem('leleka-desktop-connect'));
+    return saved?.expiresAt > Date.now() ? saved.id : null;
+  } catch { return id; }
+}
 
 export default function AuthShell() {
   const [account, setAccount] = useState(null);
@@ -51,9 +60,10 @@ export default function AuthShell() {
     return () => { window.removeEventListener('leleka-auth-expired', expired); window.removeEventListener('storage', storage); };
   }, [verify, accept]);
   const logout = async () => { await authRequest('logout'); accept({ user: null }); };
+  const desktopId = desktopRequest();
   if (loading) return <main className="loading-screen"><span className="brand-mark">L</span><h1>LelekaNotes</h1><p>Перевіряємо вхід…</p></main>;
   return <AuthContext.Provider value={{ ...config, user: account?.user, logout, refreshAccount: verify }}>
-    {account ? <App key={account.user.id} /> : <AuthScreen config={config} initialError={initialError} onAuthenticated={accept} />}
+    {account ? (desktopId && /^[A-Za-z0-9_-]{43}$/.test(desktopId) ? <DesktopConnect id={desktopId} email={account.user.email} /> : <App key={account.user.id} />) : <AuthScreen config={config} initialError={initialError} onAuthenticated={accept} />}
   </AuthContext.Provider>;
 }
 
@@ -65,6 +75,13 @@ function AuthScreen({ config, initialError, onAuthenticated }) {
   const [pending, setPending] = useState(false);
   const [visible, setVisible] = useState(false);
   const [legacy, setLegacy] = useState(null);
+  async function browserSignIn(event) {
+    event?.preventDefault(); if (pending) return;
+    setPending(true); setError('');
+    try { await window.lelekaDesktop.signInWithBrowser(); }
+    catch { setError('Не вдалося завершити вхід через браузер. Спробуй ще раз.'); }
+    finally { setPending(false); }
+  }
   useEffect(() => { let active = true; loadLocal().then(value => { if (active) setLegacy(value); }).catch(() => {}); return () => { active = false; }; }, []);
   async function submit(event) {
     event.preventDefault(); if (pending) return; const fields = new FormData(event.currentTarget); setError(''); setErrorCode('');
@@ -76,8 +93,9 @@ function AuthScreen({ config, initialError, onAuthenticated }) {
   }
   return <main className="auth-page"><aside className="auth-story"><a className="brand" href="/"><span className="brand-mark">L</span><span>LelekaNotes</span></a><div className="auth-story-copy"><span className="auth-rule" /><h1>Твій простір.<br />Твій ритм.<br />Твоя історія.</h1><p>Думки, маленькі кроки та великі зміни — в одному щоденнику, до якого хочеться повертатися.</p><div className="auth-story-note"><LockKeyhole size={19} /><span>Записи доступні лише у твоєму акаунті,<br />доки ти сам не вирішиш ними поділитися.</span></div></div><span className="auth-story-footer">Залиш місце для себе.</span></aside>
     <section className="auth-form-pane"><div className="auth-mobile-brand"><span className="brand-mark">L</span>LelekaNotes</div><div className="auth-form-content"><h2>{register ? 'Почни свою історію' : 'Раді бачити знову'}</h2><p className="auth-intro">{register ? 'Створи акаунт для своїх думок і щоденних кроків.' : 'Увійди, щоб продовжити з того, на чому зупинився.'}</p>
-      {config.googleEnabled ? <a className="google-button" href={config.googleStartUrl}><GoogleMark />Продовжити з Google</a> : <><button type="button" className="google-button" disabled><GoogleMark />Продовжити з Google</button><p className="auth-google-note">Вхід через Google стане доступним після налаштування сервісу.</p></>}
+      {config.googleEnabled ? <a className="google-button" href={config.googleStartUrl} onClick={window.lelekaDesktop ? browserSignIn : undefined}><GoogleMark />Продовжити з Google</a> : <><button type="button" className="google-button" disabled><GoogleMark />Продовжити з Google</button><p className="auth-google-note">Вхід через Google стане доступним після налаштування сервісу.</p></>}
       <div className="auth-divider"><span />або через email<span /></div>
+      {window.lelekaDesktop ? <p className="auth-switch"><button type="button" disabled={pending} onClick={browserSignIn}>Увійти через системний браузер</button></p> : null}
       {(error || initialError) ? <p className="auth-error" role="alert">{error || initialError}</p> : null}
       {register && errorCode === 'EMAIL_IN_USE' ? <p className="auth-switch"><button type="button" onClick={() => { setRegister(false); setError(''); setErrorCode(''); }}>Увійти з цим email</button></p> : null}
       <form onSubmit={submit} key={register ? 'register' : 'login'}>
