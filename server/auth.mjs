@@ -72,6 +72,9 @@ export function createAuth(store, config = {}, providerOverride) {
     await store.createAccount([id, email, name, password, googleSub, verified ? 1 : 0, Date.now()], state, accountKey(id));
     return await byId(id);
   }
+  function existingEmail() {
+    return new HttpError(409, 'Для цього email уже є акаунт. Увійди з паролем, який використовував під час реєстрації.', 'EMAIL_IN_USE');
+  }
   async function createSession(userId) {
     const raw = token(); const expiresAt = Date.now() + SESSION_MS;
     await db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
@@ -128,10 +131,14 @@ export function createAuth(store, config = {}, providerOverride) {
         const name = typeof input.name === 'string' ? input.name.trim() : '';
         if (!name || name.length > 80) throw new HttpError(400, 'Вкажи ім’я до 80 символів.');
         const hash = await passwordHash(input.password);
-        if (await byEmail(email)) throw new HttpError(409, 'Не вдалося зареєструвати цей email. Спробуй увійти в акаунт.');
+        if (await byEmail(email)) throw existingEmail();
         let row;
         try { row = await createUser({ email, name, password: hash }); }
-        catch { throw new HttpError(409, 'Не вдалося зареєструвати цей email. Спробуй увійти в акаунт.'); }
+        catch {
+          // A concurrent registration can win after the initial email check.
+          if (await byEmail(email)) throw existingEmail();
+          throw new HttpError(503, 'Сервіс реєстрації тимчасово недоступний. Спробуй ще раз пізніше.', 'REGISTRATION_UNAVAILABLE');
+        }
         await signedIn(req, res, row, json); return true;
       }
       const limitKey = `login:${ip}:${digest(email)}`;

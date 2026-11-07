@@ -27,6 +27,23 @@ test('registration validates password/name, duplicate addresses and cross-origin
   assert.equal((await fetch(`${app.url}/api/auth/login`, init)).status, 403);
   assert.equal((await fetch(`${app.url}/api/auth/login`, { ...init, headers: { ...init.headers, 'X-Leleka-Request': '1', Origin: 'http://127.0.0.1:6666' } })).status, 403);
 });
+test('registration distinguishes an existing email from a database failure and handles concurrent signup', async t => {
+  const app = await testApplication(t);
+  const duplicate = await app.post('/api/auth/register', { email: ` ${app.user.email.toUpperCase()} `, name: 'Duplicate', password: PASSWORD });
+  assert.equal(duplicate.status, 409); assert.equal((await duplicate.json()).code, 'EMAIL_IN_USE');
+  const originalCreate = app.store.createAccount.bind(app.store);
+  app.store.createAccount = () => { throw new Error('Internal database details must stay private'); };
+  const failed = await app.post('/api/auth/register', { email: 'retry@example.test', name: 'Retry', password: PASSWORD });
+  assert.equal(failed.status, 503);
+  const failure = await failed.json(); assert.equal(failure.code, 'REGISTRATION_UNAVAILABLE'); assert.doesNotMatch(failure.error, /Internal database/);
+  assert.equal(app.store.database.prepare('SELECT * FROM users WHERE email = ?').get('retry@example.test'), undefined);
+  app.store.createAccount = originalCreate;
+  assert.equal((await app.post('/api/auth/register', { email: 'retry@example.test', name: 'Retry', password: PASSWORD })).status, 200);
+  app.store.createAccount = (values, state, key) => { originalCreate(values, state, key); throw new Error('Concurrent registration won'); };
+  const raced = await app.post('/api/auth/register', { email: 'raced@example.test', name: 'Race', password: PASSWORD });
+  assert.equal(raced.status, 409); assert.equal((await raced.json()).code, 'EMAIL_IN_USE');
+});
+
 test('accounts cannot read, overwrite or claim another account or the legacy workspace', async t => {
   const app = await testApplication(t); const other = await app.register('other@example.test');
   const original = await (await app.request('/api/workspace')).json();

@@ -60,16 +60,18 @@ export default function AuthShell() {
 function AuthScreen({ config, initialError, onAuthenticated }) {
   const [register, setRegister] = useState(false);
   const [error, setError] = useState('');
+  const [errorCode, setErrorCode] = useState('');
+  const [email, setEmail] = useState('');
   const [pending, setPending] = useState(false);
   const [visible, setVisible] = useState(false);
   const [legacy, setLegacy] = useState(null);
   useEffect(() => { let active = true; loadLocal().then(value => { if (active) setLegacy(value); }).catch(() => {}); return () => { active = false; }; }, []);
   async function submit(event) {
-    event.preventDefault(); const fields = new FormData(event.currentTarget); setError('');
+    event.preventDefault(); if (pending) return; const fields = new FormData(event.currentTarget); setError(''); setErrorCode('');
     if (register && fields.get('password') !== fields.get('confirmation')) { setError('Паролі не збігаються.'); return; }
     setPending(true);
     try { const data = await authRequest(register ? 'register' : 'login', { email: String(fields.get('email')), password: String(fields.get('password')), name: String(fields.get('name') || '') }); onAuthenticated(data); }
-    catch (e) { setError(e.message === 'Failed to fetch' ? 'Не вдалося з’єднатися з сервером. Спробуй ще раз.' : e.message); }
+    catch (e) { setErrorCode(e.code || ''); setError(e.message === 'Failed to fetch' ? 'Не вдалося з’єднатися з сервером. Спробуй ще раз.' : e.message); }
     finally { setPending(false); }
   }
   return <main className="auth-page"><aside className="auth-story"><a className="brand" href="/"><span className="brand-mark">L</span><span>LelekaNotes</span></a><div className="auth-story-copy"><span className="auth-rule" /><h1>Твій простір.<br />Твій ритм.<br />Твоя історія.</h1><p>Думки, маленькі кроки та великі зміни — в одному щоденнику, до якого хочеться повертатися.</p><div className="auth-story-note"><LockKeyhole size={19} /><span>Записи доступні лише у твоєму акаунті,<br />доки ти сам не вирішиш ними поділитися.</span></div></div><span className="auth-story-footer">Залиш місце для себе.</span></aside>
@@ -77,13 +79,14 @@ function AuthScreen({ config, initialError, onAuthenticated }) {
       {config.googleEnabled ? <a className="google-button" href={config.googleStartUrl}><GoogleMark />Продовжити з Google</a> : <><button type="button" className="google-button" disabled><GoogleMark />Продовжити з Google</button><p className="auth-google-note">Вхід через Google стане доступним після налаштування сервісу.</p></>}
       <div className="auth-divider"><span />або через email<span /></div>
       {(error || initialError) ? <p className="auth-error" role="alert">{error || initialError}</p> : null}
+      {register && errorCode === 'EMAIL_IN_USE' ? <p className="auth-switch"><button type="button" onClick={() => { setRegister(false); setError(''); setErrorCode(''); }}>Увійти з цим email</button></p> : null}
       <form onSubmit={submit} key={register ? 'register' : 'login'}>
         {register ? <label>Ім’я<input name="name" autoComplete="name" maxLength={80} required placeholder="Як до тебе звертатися?" /></label> : null}
-        <label>Email<input name="email" type="email" autoComplete="email" required maxLength={254} placeholder="you@example.com" /></label>
+        <label>Email<input name="email" type="email" autoComplete="email" required maxLength={254} placeholder="you@example.com" value={email} onChange={event => { setEmail(event.target.value); setError(''); setErrorCode(''); }} /></label>
         <label>Пароль<span className="password-field"><input name="password" type={visible ? 'text' : 'password'} autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 10 : 1} maxLength={128} required placeholder={register ? 'Щонайменше 10 символів' : 'Твій пароль'} /><button type="button" className="icon-button" aria-label={visible ? 'Приховати пароль' : 'Показати пароль'} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={18} /> : <Eye size={18} />}</button></span></label>
         {register ? <label>Повтори пароль<input name="confirmation" type={visible ? 'text' : 'password'} autoComplete="new-password" minLength={10} maxLength={128} required placeholder="Ще раз, щоб не помилитися" /></label> : null}
         <button type="submit" className="primary-button auth-submit" disabled={pending}>{pending ? 'Зачекай…' : register ? 'Створити акаунт' : 'Увійти'}<ArrowRight size={17} /></button>
-      </form><p className="auth-switch">{register ? 'Уже маєш акаунт?' : 'Ще немає акаунта?'} <button type="button" onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Увійти' : 'Зареєструватися'}</button></p>
+      </form><p className="auth-switch">{register ? 'Уже маєш акаунт?' : 'Ще немає акаунта?'} <button type="button" disabled={pending} onClick={() => { setRegister(!register); setError(''); setErrorCode(''); }}>{register ? 'Увійти' : 'Зареєструватися'}</button></p>
       {legacy ? <div className="legacy-backup"><p>На цьому пристрої збережена копія попереднього локального MVP. Увійди у свій акаунт, щоб перенести власні записи. Новим акаунтам вони не додаються автоматично.</p></div> : null}
     </div></section></main>;
 }

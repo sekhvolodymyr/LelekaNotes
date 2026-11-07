@@ -65,6 +65,31 @@ test('registration validates repeated password and works on mobile', async ({ pa
   await page.getByRole('button', { name: 'Вийти з акаунта', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Раді бачити знову' })).toBeVisible();
 });
+for (const mobile of [false, true]) test(`duplicate email offers login and preserves email on ${mobile ? 'mobile' : 'desktop'}`, async ({ page }) => {
+  if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+  const errors = []; page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  const email = `duplicate-${mobile ? 'mobile' : 'desktop'}@example.test`;
+  await signUp(page, email, 'Перевірка');
+  await page.getByRole('button', { name: 'Вийти з акаунта', exact: true }).click();
+  await page.getByRole('button', { name: 'Зареєструватися', exact: true }).click();
+  await page.getByLabel('Ім’я', { exact: true }).fill('Повторна реєстрація');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD);
+  await page.getByLabel('Повтори пароль', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Створити акаунт', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Для цього email уже є акаунт.');
+  await page.screenshot({ path: join(screenshots, `signup-duplicate-${mobile ? 'mobile' : 'desktop'}.png`), fullPage: true });
+  await page.getByRole('button', { name: 'Увійти з цим email', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Раді бачити знову' })).toBeVisible();
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue(email);
+  await expect(page.getByLabel('Пароль', { exact: true })).toHaveValue('');
+  await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Увійти', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Новий запис', exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('signed-in account can reopen its own local notes offline', async ({ page, context }) => {
   await page.goto('/'); await signUp(page, 'offline-account@example.test', 'Офлайн');
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
