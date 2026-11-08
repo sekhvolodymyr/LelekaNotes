@@ -1,3 +1,4 @@
+import { entryTemplate } from './templates.mjs';
 // Platform-independent domain model shared by the browser, CLI and server.
 export const SCHEMA = 1;
 export const clone = (value) => structuredClone(value);
@@ -24,13 +25,8 @@ export function entryById(journal, id) {
   return entry;
 }
 export function newEntry(title = 'Без назви', template = 'blank') {
-  const templates = {
-    blank: [block()],
-    day: [block('heading', 'Мій фокус сьогодні'), block(), block('heading', 'За що я вдячний / вдячна'), block(), block('heading', 'Що я зрозумів / зрозуміла'), block()],
-    week: [block('heading', 'Що вдалося цього тижня'), block(), block('heading', 'Що дало мені енергію'), block(), block('heading', 'Один крок на наступний тиждень'), block()],
-    learn: [block('heading', 'Головна ідея'), block(), block('heading', 'Як застосувати'), block(), block('heading', 'Питання до себе'), block()],
-  };
-  return { id: uid(), title, date: today(), createdAt: now(), updatedAt: now(), parentId: null, tags: [], blocks: templates[template] ?? templates.blank, replies: [] };
+  const blocks = entryTemplate(template).blocks.map(([type, text]) => block(type, text));
+  return { id: uid(), title, date: today(), createdAt: now(), updatedAt: now(), parentId: null, tags: [], blocks, replies: [] };
 }
 export function newJournal(name) {
   if (!name?.trim()) throw new Error('Вкажи назву щоденника.');
