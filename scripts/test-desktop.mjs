@@ -32,6 +32,14 @@ try {
   await webContext.request.post(`${origin}/api/auth/login`, { headers: { 'X-Leleka-Request': '1' }, data: account });
   const web = await webContext.newPage(); await web.goto(origin);
   await expect(web.getByRole('button', { name: 'Новий запис', exact: true })).toBeVisible();
+  await app.getByRole('button', { name: 'Налаштування', exact: true }).click();
+  await app.getByRole('radio', { name: 'Світанок', exact: true }).check();
+  await expect(app.locator('html')).toHaveAttribute('data-theme', 'dawn');
+  expect(await app.locator('.sidebar').evaluate(el => getComputedStyle(el).backgroundImage)).toContain('linear-gradient');
+  await app.screenshot({ path: join(screenshots, 'themes-windows.png'), fullPage: false });
+  await app.getByLabel('Закрити', { exact: true }).click();
+  await expect(web.locator('html')).toHaveAttribute('data-theme', 'dawn', { timeout: 30000 });
+  console.log('PASS Windows theme preview and automatic synchronization to Web');
   await app.getByRole('button', { name: 'Новий запис', exact: true }).click();
   await app.getByRole('dialog').getByLabel('Назва', { exact: true }).fill('Windows → Web');
   await app.getByRole('dialog').getByRole('button', { name: 'Створити запис', exact: true }).click();
@@ -95,6 +103,7 @@ try {
   await desktop.close(); desktop = null;
   desktop = await electron.launch({ ...executable, args: [resolve('desktop')], env: { ...process.env, LELEKA_DESKTOP_TEST_URL: origin, LELEKA_DESKTOP_TEST_DATA: join(directory, 'profile') }, timeout: 30000 });
   const reopened = await desktop.firstWindow();
+  await expect(reopened.locator('html')).toHaveAttribute('data-theme', 'dawn', { timeout: 20000 });
   await expect(reopened.getByLabel('Текст блоку', { exact: true })).toHaveValue('Локальна Windows-версія конфлікту.', { timeout: 20000 });
   console.log('PASS session and account workspace survive application restart');
   await desktop.evaluate(({ shell }) => { shell.openExternal = async url => { globalThis.testBrowserSignInUrl = url; }; });

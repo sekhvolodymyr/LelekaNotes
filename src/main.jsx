@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import AuthShell from './AuthShell.jsx';
 import './styles.css';
+import './themes.css';
 
 class ErrorBoundary extends React.Component {
   state = { error: null };

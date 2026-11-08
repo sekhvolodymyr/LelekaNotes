@@ -1,0 +1,31 @@
+/* Theme values come only from the curated catalog, never from workspace CSS. */
+:root[data-theme] { --line:var(--theme-line); color:#25332d; background:var(--theme-tint); }
+[data-theme] .app { background:var(--theme-tint); }
+[data-theme] .sidebar { background:var(--theme-background); }
+[data-theme] .topbar,[data-theme] .editor-toolbar,[data-theme] .statusbar { background:var(--theme-background); }
+[data-theme] .entries-pane,[data-theme] .inspector { background:var(--theme-tint); }
+[data-theme] .editor-pane,[data-theme] .modal { background:#fff; }
+[data-theme] .brand,[data-theme] .document-title,[data-theme] .sidebar nav button.active { color:var(--green); }
+[data-theme] .sidebar nav button:hover,[data-theme] .entry-row:hover,[data-theme] .icon-button:hover,[data-theme] .button:hover { background:var(--selected); }
+[data-theme] .sidebar nav button.active,[data-theme] .entry-row.selected,[data-theme] .selected-control,[data-theme] .tags button,[data-theme] .avatar,[data-theme] .reply-target { background:var(--selected); color:var(--green); }
+[data-theme] .primary-button { background:var(--green); border-color:var(--green); color:#fff; }
+[data-theme] .primary-button:hover { background:var(--green); filter:brightness(.9); }
+[data-theme] .commit-button,[data-theme] .document-formatbar select { color:var(--green); border-color:var(--theme-line); }
+[data-theme] .export-format.selected,[data-theme] .template-preview { background:var(--theme-tint); border-color:var(--theme-line); color:var(--green); }
+[data-theme] .sidebar-section,[data-theme] .sidebar-bottom,[data-theme] .entry-row { border-color:var(--theme-line); }
+[data-theme] :is(button,a,input,textarea,select):focus-visible { outline-color:var(--green); }
+[data-theme] input[type=checkbox],[data-theme] input[type=radio] { accent-color:var(--green); }
+.theme-settings { margin-bottom:20px; }
+.theme-group { border:0; padding:0; margin:18px 0; min-width:0; }
+.theme-group legend { font-size:13px; font-weight:600; margin-bottom:10px; }
+.theme-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.modal .theme-option { display:grid; grid-template-columns:16px minmax(0,1fr); align-items:center; gap:8px; padding:7px; margin:0; border:1px solid var(--line); border-radius:9px; cursor:pointer; background:#fff; }
+.theme-option:has(input:checked) { border-color:var(--preview-accent); box-shadow:0 0 0 1px var(--preview-accent); }
+.theme-option:focus-within { outline:2px solid var(--preview-accent); outline-offset:3px; }
+.modal .theme-option input { width:15px; height:15px; margin:0; padding:0; grid-row:2; accent-color:var(--preview-accent); }
+.theme-name { font-size:12px; color:#25332d; line-height:1.4; }
+.theme-swatch { grid-column:1/-1; height:57px; border-radius:5px; background:var(--preview-background); display:grid; grid-template-columns:24% 1fr; grid-template-rows:12px 1fr; gap:6px; padding:10px; }
+.theme-swatch span { grid-row:1/-1; background:var(--preview-accent); border-radius:3px; opacity:.9; }
+.theme-swatch i { background:var(--preview-accent); opacity:.22; border-radius:3px; }
+.theme-swatch i:last-child { background:#fff; opacity:.9; }
+@media(max-width:600px) { .theme-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
