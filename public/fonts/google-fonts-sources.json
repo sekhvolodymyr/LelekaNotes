@@ -1,0 +1,104 @@
+[
+  {
+    "family": "Nunito",
+    "cssUrl": "https://fonts.googleapis.com/css?family=Nunito:400,700&subset=cyrillic",
+    "licenseUrl": "https://raw.githubusercontent.com/google/fonts/main/ofl/nunito/OFL.txt",
+    "files": [
+      {
+        "filename": "Nunito-Regular.ttf",
+        "url": "https://fonts.gstatic.com/s/nunito/v32/XRXI3I6Li01BKofiOc5wtlZ2di8HDLshdTA3ig.ttf",
+        "sha256": "c32893f5eb7fac50ce24b64f78c6468352ca4e3ef218bda7d81c6ffaeec93537"
+      },
+      {
+        "filename": "Nunito-Bold.ttf",
+        "url": "https://fonts.gstatic.com/s/nunito/v32/XRXI3I6Li01BKofiOc5wtlZ2di8HDFwmdTA3ig.ttf",
+        "sha256": "0133b68dc65251cafcacb4c49dc33a31976b3d654875c10165c366ab4ec02cbf"
+      }
+    ]
+  },
+  {
+    "family": "Lora",
+    "cssUrl": "https://fonts.googleapis.com/css?family=Lora:400,700&subset=cyrillic",
+    "licenseUrl": "https://raw.githubusercontent.com/google/fonts/main/ofl/lora/OFL.txt",
+    "files": [
+      {
+        "filename": "Lora-Regular.ttf",
+        "url": "https://fonts.gstatic.com/s/lora/v37/0QI6MX1D_JOuGQbT0gvTJPa787weuxJFkqg.ttf",
+        "sha256": "66665948b5d95ce3a4c992fea154e902a512f6ec38d0fcef3ca1197bd8308bd0"
+      },
+      {
+        "filename": "Lora-Bold.ttf",
+        "url": "https://fonts.gstatic.com/s/lora/v37/0QI6MX1D_JOuGQbT0gvTJPa787z5vBJFkqg.ttf",
+        "sha256": "9b64919b5c56e9b3cb71d40b8beb560e83e26d5f4fe2562ed4f2b0178a1d81e8"
+      }
+    ]
+  },
+  {
+    "family": "Manrope",
+    "cssUrl": "https://fonts.googleapis.com/css?family=Manrope:400,700&subset=cyrillic",
+    "licenseUrl": "https://raw.githubusercontent.com/google/fonts/main/ofl/manrope/OFL.txt",
+    "files": [
+      {
+        "filename": "Manrope-Regular.ttf",
+        "url": "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk79FN_G-bw.ttf",
+        "sha256": "10906ba1ef5246754d5d2b1f20ecf9502ffa6a033ed4a7a2974231c4a79f5156"
+      },
+      {
+        "filename": "Manrope-Bold.ttf",
+        "url": "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk4aE9_G-bw.ttf",
+        "sha256": "b624121eb9032e170464176d9287e030caa3a8a78ee0c8cc0aaac236d69f7cae"
+      }
+    ]
+  },
+  {
+    "family": "Montserrat",
+    "cssUrl": "https://fonts.googleapis.com/css?family=Montserrat:400,700&subset=cyrillic",
+    "licenseUrl": "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/OFL.txt",
+    "files": [
+      {
+        "filename": "Montserrat-Regular.ttf",
+        "url": "https://fonts.gstatic.com/s/montserrat/v31/JTUHjIg1_i6t8kCHKm4532VJOt5-QNFgpCtr6Hw9aX8.ttf",
+        "sha256": "df1cdd47cf32f251848fe0c63d92126d597460c19fd704b105f9b6a5f3cb04cf"
+      },
+      {
+        "filename": "Montserrat-Bold.ttf",
+        "url": "https://fonts.gstatic.com/s/montserrat/v31/JTUHjIg1_i6t8kCHKm4532VJOt5-QNFgpCuM73w9aX8.ttf",
+        "sha256": "9b69fbc8b3ed75e0de57c31da5fe79399ff5daa3c7a9fb41470e337942610abc"
+      }
+    ]
+  },
+  {
+    "family": "Comfortaa",
+    "cssUrl": "https://fonts.googleapis.com/css?family=Comfortaa:400,700&subset=cyrillic",
+    "licenseUrl": "https://raw.githubusercontent.com/google/fonts/main/ofl/comfortaa/OFL.txt",
+    "files": [
+      {
+        "filename": "Comfortaa-Regular.ttf",
+        "url": "https://fonts.gstatic.com/s/comfortaa/v47/1Pt_g8LJRfWJmhDAuUsSQamb1W0lwk4S4WjMDrcfJQ.ttf",
+        "sha256": "97a2ed38c0c65ab26850ea00c0b5aebdde9c1fce7d9ba11b06a4ce039f29972b"
+      },
+      {
+        "filename": "Comfortaa-Bold.ttf",
+        "url": "https://fonts.gstatic.com/s/comfortaa/v47/1Pt_g8LJRfWJmhDAuUsSQamb1W0lwk4S4Y_LDrcfJQ.ttf",
+        "sha256": "55ddf112202b1c654c0685bff051f8dada5b099e921ee2726a7c563ab8b3c38b"
+      }
+    ]
+  },
+  {
+    "family": "Rubik",
+    "cssUrl": "https://fonts.googleapis.com/css?family=Rubik:400,700&subset=cyrillic",
+    "licenseUrl": "https://raw.githubusercontent.com/google/fonts/main/ofl/rubik/OFL.txt",
+    "files": [
+      {
+        "filename": "Rubik-Regular.ttf",
+        "url": "https://fonts.gstatic.com/s/rubik/v31/iJWZBXyIfDnIV5PNhY1KTN7Z-Yh-B4iFU0Uw.ttf",
+        "sha256": "091410b13914f29883ef44a1c13545356e05190b3bd3c92cc6328f1c6232f517"
+      },
+      {
+        "filename": "Rubik-Bold.ttf",
+        "url": "https://fonts.gstatic.com/s/rubik/v31/iJWZBXyIfDnIV5PNhY1KTN7Z-Yh-4I-FU0Uw.ttf",
+        "sha256": "73f3b2f667d642e485c9016cb244bd77cbc4c4f36e3b33cea26c81ca52a12fab"
+      }
+    ]
+  }
+]

@@ -44,10 +44,10 @@ try {
   await app.getByRole('dialog').getByLabel('Назва', { exact: true }).fill('Windows → Web');
   await app.getByRole('dialog').getByRole('button', { name: 'Створити запис', exact: true }).click();
   await app.getByLabel('Текст блоку', { exact: true }).fill('Створено у Windows без ручної синхронізації.');
-  await app.getByLabel('Шрифт запису').selectOption('pt-sans');
+  await app.getByLabel('Шрифт запису').selectOption('rubik');
   await expect(web.getByLabel('Назва запису')).toHaveValue('Windows → Web', { timeout: 30000 });
   await expect(web.getByLabel('Текст блоку', { exact: true })).toHaveValue('Створено у Windows без ручної синхронізації.');
-  await expect(web.getByLabel('Шрифт запису')).toHaveValue('pt-sans');
+  await expect(web.getByLabel('Шрифт запису')).toHaveValue('rubik');
   console.log('PASS Windows → Web automatic synchronization');
   await app.getByRole('button', { name: 'Зберегти як…', exact: true }).click();
   for (const format of ['pdf', 'docx', 'xls']) {
