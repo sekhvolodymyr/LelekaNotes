@@ -115,6 +115,16 @@ try {
   await web.getByRole('button', { name: 'Підключити Windows-застосунок', exact: true }).click();
   await expect(reopened.getByRole('button', { name: 'Новий запис', exact: true })).toBeVisible({ timeout: 20000 });
   console.log('PASS system browser sign-in approval establishes a separate desktop session');
+  await reopened.getByRole('button', { name: 'Налаштування', exact: true }).click();
+  await reopened.getByLabel('Мова / Language').selectOption('en');
+  await expect(reopened.locator('html')).toHaveAttribute('lang', 'en');
+  await reopened.getByLabel('Close', { exact: true }).click();
+  await reopened.getByRole('button', { name: 'Dictate by voice', exact: true }).click();
+  expect(await reopened.evaluate(() => document.activeElement?.tagName)).toBe('TEXTAREA');
+  await expect(reopened.getByText(/Windows dictation \(Win\+H\)/)).toBeVisible();
+  await reopened.screenshot({ path: join(screenshots, 'windows-language-dictation.png'), fullPage: false });
+  await reopened.reload(); await expect(reopened.locator('html')).toHaveAttribute('lang', 'en');
+  console.log('PASS English persists; Windows dictation bridge focuses the editor (OS shortcut mocked, no audio recorded)');
   if (errors.length) throw new Error(`Renderer errors: ${errors.join('; ')}`);
   console.log('PASS sandbox, context isolation, page identity and renderer console');
 } finally {

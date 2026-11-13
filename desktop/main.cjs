@@ -5,6 +5,7 @@ const { pathToFileURL } = require('node:url');
 const { randomBytes, createHash } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { APP_URL, sameApp, externalUrl } = require('./policy.cjs');
+const { startWindowsDictation } = require('./dictation.cjs');
 
 // Local servers are available only to automated tests/development, never a packaged EXE.
 const testUrl = !app.isPackaged && process.env.LELEKA_DESKTOP_TEST_URL;
@@ -15,6 +16,7 @@ app.setAppUserModelId('com.lelekanotes.desktop');
 app.enableSandbox();
 let window;
 let signIn;
+let lastDictationAt = 0;
 const offlineUrl = pathToFileURL(join(__dirname, 'offline.html')).href;
 
 function trusted(event) {
@@ -97,6 +99,14 @@ else {
   app.whenReady().then(() => {
     ipcMain.handle('desktop:sign-in', event => { if (!trusted(event)) throw new Error('Untrusted page'); return connectInBrowser(); });
     ipcMain.handle('desktop:reconnect', event => { if (!trusted(event)) throw new Error('Untrusted page'); return window.loadURL(origin); });
+    ipcMain.handle('desktop:dictation', async event => {
+      if (!trusted(event) || !sameApp(event.senderFrame.url, origin)) throw new Error('Untrusted page');
+      if (testUrl) return { ok: true, test: true };
+      if (!window.isFocused()) throw new Error('Focus the app first');
+      if (Date.now() - lastDictationAt < 2000 || !await event.senderFrame.executeJavaScript('navigator.userActivation.isActive')) throw new Error('Click dictation to start');
+      lastDictationAt = Date.now();
+      return startWindowsDictation();
+    });
     ipcMain.handle('desktop:save-document', async (event, payload) => {
       if (!trusted(event) || !sameApp(event.senderFrame.url, origin)) throw new Error('Untrusted page');
       const filename = typeof payload?.filename === 'string' ? basename(payload.filename).replace(/[<>:"/\\|?*\x00-\x1f]/g, '-') : '';
